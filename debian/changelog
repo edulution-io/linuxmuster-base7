@@ -1,3 +1,14 @@
+linuxmuster-base7 (1:7.4.25~edu) lmn74; urgency=medium
+
+  * [linbo] import-devices uses school-qualified LINBO group ids
+    (<school>__<group>) for schools other than default-school. Existing
+    start.conf files of a group are carried over once, with School set to
+    the school of the group.
+  * [devices] A device group containing '+' or '__' is refused; a device
+    skipped for its group is logged.
+
+ -- Lukas Lukic-Spitznagel <lukas.spitznagel@netzint.de>  Mon, 14 Dec 2026 12:43:03 +0100
+
 linuxmuster-base7 (1:7.4.24~edu) lmn74; urgency=low
 
   * edulution fork. The package keeps its upstream name, so the epoch 1: is

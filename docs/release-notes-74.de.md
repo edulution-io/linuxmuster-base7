@@ -64,8 +64,9 @@ Gruppen übernommen:
   linuxmuster-linbo7, dann linuxmuster-base7, danach linuxmuster-tools und
   linuxmuster-api. Ein Client, dessen LINBO-Server noch nicht aktualisiert ist,
   findet die Konfiguration der neuen Gruppe im Offline-Betrieb nicht.
-- Übernommen wird nur, solange `boot/links/<schule>.csv` die bisherigen Gruppen
-  noch auflistet und die Gruppe in `devices.csv` Geräte hat. Eine Gruppe ohne
+- Übernommen wird nur, solange `boot/links/<schule>.csv` oder
+  `/etc/dhcp/devices/<schule>.conf` die bisherigen Gruppen noch auflisten und
+  die Gruppe in `devices.csv` Geräte hat. Eine Gruppe ohne
   Geräte bleibt unverändert; ihre Datei lässt sich bei Bedarf von Hand nach
   `start.conf.<schule>__<gruppe>` kopieren.
 

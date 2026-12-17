@@ -6,6 +6,9 @@ linuxmuster-base7 (1:7.4.25~edu) lmn74; urgency=medium
     the school of the group.
   * Depends on linuxmuster-linbo7 (>= 1:7.4.22~) and linuxmuster-api7
     (>= 1:7.4.18~), which know these group ids.
+  * [linbo] Devices with DHCP instead of a fixed ip get their LINBO links
+    and their group a start.conf again; groups with only such devices are
+    carried over as well.
   * [devices] A device group containing '__' is refused, since it separates
     school and group in the LINBO group id; a device skipped for its group
     is logged to import-devices.log.

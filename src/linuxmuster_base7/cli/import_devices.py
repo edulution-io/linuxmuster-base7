@@ -13,6 +13,7 @@ import datetime
 import fnmatch
 import getopt
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -39,6 +40,9 @@ DEVICE_FIELDS_LINKS = '1,2,3,4,10'      # Fields needed for LINBO symlinks
 
 # Minimum length for valid DHCP options string (e.g., "opt=val")
 MIN_DHCP_OPTS_LENGTH = 5
+
+# One dhcp configuration per school: <school>.conf
+DHCP_DEVICES_DIR = '/etc/dhcp/devices'
 
 
 def logToFile(message):
@@ -281,6 +285,53 @@ def readLegacyLinkGroups(school):
     return legacy_groups
 
 
+def readLegacyDhcpGroups(school):
+    """Return the plain groups the dhcp configuration of a school named so far.
+
+    Must be called before writeDhcpDevicesConfig() rewrites the file. Devices
+    with DHCP instead of a fixed ip were missing in the links csv up to
+    1:7.4.24~edu, but their dhcp declaration always named the group, and the
+    clients take it (nis-domain) to fetch their start.conf.
+
+    Args:
+        school: School name
+
+    Returns:
+        Set of plain group names, empty for default-school or without file
+    """
+    legacy_groups = set()
+    if school == 'default-school':
+        return legacy_groups
+    cfgfile = DHCP_DEVICES_DIR + '/' + school + '.conf'
+    if not os.path.isfile(cfgfile):
+        return legacy_groups
+    with open(cfgfile) as infile:
+        for line in infile:
+            match = re.match(r'\s*option nis-domain "([^"]+)";', line)
+            if match and LINBO_GROUP_SEPARATOR not in match.group(1):
+                legacy_groups.add(match.group(1))
+    return legacy_groups
+
+
+def migrateLegacyDhcpGroups(school):
+    """Carry over the plain groups only the dhcp configuration knows.
+
+    Runs before writeDhcpDevicesConfig(), which rewrites the file with the
+    qualified ids: an interrupted run still finds the groups on the next one.
+    The groups of the links csv are left to generateGrubConfigsForGroups().
+
+    Args:
+        school: School name
+    """
+    legacy_groups = readLegacyDhcpGroups(school) - readLegacyLinkGroups(school)
+    if not legacy_groups:
+        return
+    pxe_device_groups = {device[1] for device in getDevicesArray(
+        fieldnrs=DEVICE_FIELDS_LINKS, subnet='all', pxeflag='1,2,3', school=school)}
+    for legacy_group in sorted(legacy_groups & pxe_device_groups):
+        migrateLegacyGroupFiles(getLinboGroupId(school, legacy_group), legacy_groups)
+
+
 def migrateLegacyGroupFiles(group_id, legacy_groups):
     """Give a school's qualified group the files of its former plain group.
 
@@ -294,7 +345,8 @@ def migrateLegacyGroupFiles(group_id, legacy_groups):
 
     Args:
         group_id: LINBO group id (see getLinboGroupId())
-        legacy_groups: Plain groups the school used before, see readLegacyLinkGroups()
+        legacy_groups: Plain groups the school used before, see
+            readLegacyLinkGroups() and readLegacyDhcpGroups()
     """
     school, group = splitLinboGroupId(group_id)
     if school == 'default-school' or group not in legacy_groups:
@@ -467,7 +519,7 @@ def writeDhcpDevicesConfig(school='default-school'):
     logToFile(msg)
 
     base_config_file_path = environment.DHCPDEVCONF
-    devices_config_basedir = "/etc/dhcp/devices"
+    devices_config_basedir = DHCP_DEVICES_DIR
     Path(devices_config_basedir).mkdir(parents=True, exist_ok=True)
 
     cfgfile = devices_config_basedir + "/" + school + ".conf"
@@ -757,6 +809,8 @@ def main():
     logToFile('School: ' + school)
 
     runSophomorixDeviceSync()
+    # before the dhcp configuration is rewritten with the qualified group ids
+    migrateLegacyDhcpGroups(school)
     writeDhcpDevicesConfig(school=school)
     generateGrubConfigsForGroups(school)
     runPostImportHooks(school)

@@ -200,6 +200,7 @@ def filterDevices(devices, subnet='', pxeflag=''):
     Applies filtering rules:
     - subnet='DHCP': Only include devices with ip='DHCP'
     - subnet='x.x.x.x/y': Only include devices in specified subnet
+    - subnet='all': Include devices in any subnet of subnets.csv and DHCP devices
     - pxeflag='flag1,flag2': Only include devices with matching PXE flags
 
     Args:
@@ -221,8 +222,9 @@ def filterDevices(devices, subnet='', pxeflag=''):
             if ip != 'DHCP':
                 continue
         elif subnet != '':
-            # Only include devices in specified subnet
-            if ip == 'DHCP' or not ipMatchSubnet(ip, subnet):
+            # Only include devices in specified subnet. ipMatchSubnet() decides
+            # about DHCP devices too: they match 'all', but no single subnet
+            if not ipMatchSubnet(ip, subnet):
                 continue
 
         # Filter by PXE flag

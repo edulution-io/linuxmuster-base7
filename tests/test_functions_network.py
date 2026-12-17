@@ -24,6 +24,7 @@ import pytest
 environment = pytest.importorskip('environment', reason='requires linuxmuster-common (environment.py) on sys.path')
 
 from linuxmuster_base7.functions import isValidHostIpv4, validateDeviceRow  # noqa: E402
+from linuxmuster_base7.functions import network  # noqa: E402
 
 
 @pytest.mark.parametrize('ip, expected', [
@@ -135,3 +136,31 @@ def test_valid_group_is_not_logged(logdir):
 def test_unwritable_log_does_not_break_the_rejection(monkeypatch):
     monkeypatch.setattr(environment, 'LOGDIR', '/nonexistent/dir', raising=False)
     assert validateDeviceRow(_device_row('raum__101')) == (False, None)
+
+
+# filterDevices(): devices with DHCP instead of a fixed ip
+
+@pytest.fixture
+def devices(monkeypatch):
+    monkeypatch.setattr(network, 'getSubnetArray', lambda fieldnrs='': [['10.0.0.0/16'], ['10.1.0.0/24']])
+    return [
+        {'hostname': 'fixed', 'ip': '10.0.10.1', 'pxe': '1'},
+        {'hostname': 'other', 'ip': '10.1.0.5', 'pxe': '1'},
+        {'hostname': 'outside', 'ip': '192.168.0.5', 'pxe': '1'},
+        {'hostname': 'dhcp', 'ip': 'DHCP', 'pxe': '1'},
+        {'hostname': 'dhcp-nopxe', 'ip': 'DHCP', 'pxe': '0'},
+    ]
+
+
+@pytest.mark.parametrize('subnet, pxeflag, expected', [
+    # the links and groups of LINBO: every device with a pxe flag
+    ('all', '1,2,3', ['fixed', 'other', 'dhcp']),
+    ('all', '', ['fixed', 'other', 'dhcp', 'dhcp-nopxe']),
+    # the dhcp declarations: a DHCP device belongs to no single subnet, or it
+    # would be declared twice
+    ('10.0.0.0/16', '', ['fixed']),
+    ('DHCP', '', ['dhcp', 'dhcp-nopxe']),
+    ('', '', ['fixed', 'other', 'outside', 'dhcp', 'dhcp-nopxe']),
+])
+def test_filter_devices_with_dhcp(devices, subnet, pxeflag, expected):
+    assert [d['hostname'] for d in network.filterDevices(devices, subnet, pxeflag)] == expected

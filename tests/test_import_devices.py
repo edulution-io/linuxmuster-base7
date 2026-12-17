@@ -369,3 +369,68 @@ def test_migration_adds_a_missing_school(monkeypatch, linbodir):
     migrated = (linbodir / 'start.conf.abc__raum101').read_text()
     assert migrated.count('School') == 1
     assert 'School = abc\n' in migrated
+
+
+# --- groups with only DHCP devices: not in the old links csv (issue #16) -------
+
+def writeLegacyDhcp(monkeypatch, tmp_path, school, groups):
+    dhcp_dir = tmp_path / 'dhcp' / 'devices'
+    dhcp_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(import_devices, 'DHCP_DEVICES_DIR', str(dhcp_dir))
+    monkeypatch.setattr(environment, 'DHCPDEVCONF', str(tmp_path / 'dhcp' / 'devices.conf'))
+    (dhcp_dir / (school + '.conf')).write_text(''.join(
+        import_devices.buildDhcpHostDeclaration('abc-pc%d' % i, group, '00:11:22:33:44:5%d' % i, 'DHCP', '', '1')
+        for i, group in enumerate(groups)))
+    return dhcp_dir / (school + '.conf')
+
+
+def test_read_legacy_dhcp_groups(monkeypatch, tmp_path, linbodir):
+    writeLegacyDhcp(monkeypatch, tmp_path, 'abc', ['win11-efi_2', 'abc__raum101'])
+    assert import_devices.readLegacyDhcpGroups('abc') == {'win11-efi_2'}
+    assert import_devices.readLegacyDhcpGroups('other') == set()
+    writeLegacyDhcp(monkeypatch, tmp_path, 'default-school', ['raum101'])
+    assert import_devices.readLegacyDhcpGroups('default-school') == set()
+
+
+def test_a_dhcp_only_group_is_migrated_by_the_whole_import(monkeypatch, tmp_path, linbodir):
+    plain = PLAIN_STARTCONF.replace('raum101', 'win11-efi_2')
+    (linbodir / 'start.conf.win11-efi_2').write_text(plain)
+    (linbodir / 'start.conf.unused').write_text(plain)
+    # what 1:7.4.24~edu left: the group is in the dhcp configuration only
+    writeLegacyLinks(linbodir, 'abc', ['raum101'])
+    cfgfile = writeLegacyDhcp(monkeypatch, tmp_path, 'abc', ['win11-efi_2', 'unused'])
+    links = LINK_ROWS['abc']
+
+    def getDevicesArray(fieldnrs='', subnet='', pxeflag='', school='default-school'):
+        if fieldnrs == import_devices.DEVICE_FIELDS_LINKS:
+            return links
+        return [[h, g, m, i, '', 'pc', p] for h, g, m, i, p in links if (i == 'DHCP') == (subnet == 'DHCP')]
+
+    versionfile = linbodir / 'linbo-version'
+    versionfile.write_text('LINBO 4.3.12: Codename\n')
+    monkeypatch.setattr(environment, 'LINBOVERFILE', str(versionfile))
+    monkeypatch.setattr(environment, 'MANAGEDSTR', MANAGED.strip())
+    monkeypatch.setattr(import_devices, 'getDevicesArray', getDevicesArray)
+    monkeypatch.setattr(import_devices, 'getSubnetArray', lambda fieldnrs='': [['10.0.0.0/24']])
+    monkeypatch.setattr(import_devices, 'parseArguments', lambda: 'abc')
+    for step in ('runSophomorixDeviceSync', 'runPostImportHooks', 'restartDhcpService'):
+        monkeypatch.setattr(import_devices, step, lambda *args: None)
+
+    import_devices.main()
+
+    migrated = (linbodir / 'start.conf.abc__win11-efi_2').read_text()
+    assert 'Group = abc__win11-efi_2\n' in migrated
+    assert 'School = abc\n' in migrated
+    assert 'Cache = /dev/sda4\n' in migrated
+    # the clients ask for exactly this file
+    assert 'option nis-domain "abc__win11-efi_2";' in cfgfile.read_text()
+    # a group without devices is left alone
+    assert not (linbodir / 'start.conf.abc__unused').exists()
+
+
+def test_a_group_of_the_links_csv_is_not_migrated_twice(monkeypatch, tmp_path, linbodir):
+    writeLegacyLinks(linbodir, 'abc', ['raum101'])
+    writeLegacyDhcp(monkeypatch, tmp_path, 'abc', ['raum101'])
+    stubDevicesArray(monkeypatch, LINK_ROWS)
+    monkeypatch.setattr(import_devices, 'migrateLegacyGroupFiles', lambda *args: pytest.fail('left to the links csv'))
+    import_devices.migrateLegacyDhcpGroups('abc')

@@ -4,8 +4,11 @@ linuxmuster-base7 (1:7.4.25~edu) lmn74; urgency=medium
     (<school>__<group>) for schools other than default-school. Existing
     start.conf files of a group are carried over once, with School set to
     the school of the group.
-  * [devices] A device group containing '+' or '__' is refused; a device
-    skipped for its group is logged.
+  * Depends on linuxmuster-linbo7 (>= 1:7.4.22~) and linuxmuster-api7
+    (>= 1:7.4.18~), which know these group ids.
+  * [devices] A device group containing '__' is refused, since it separates
+    school and group in the LINBO group id; a device skipped for its group
+    is logged to import-devices.log.
 
  -- Lukas Lukic-Spitznagel <lukas.spitznagel@netzint.de>  Mon, 14 Dec 2026 12:43:03 +0100
 
